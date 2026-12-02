@@ -1,59 +1,27 @@
 ## Czego dotyczy ten dokument?
 
-Polityka prywatności, którą właśnie czytasz, wyjaśnia sposób przetwarzania danych użytkowników bota discordowego [Somsiad](https://somsiad.net) (zwanego dalej **Botem**) przez operatora usługi (zwanego dalej **Operatorem**).
+Ta polityka wyjaśnia przetwarzanie danych przez operatora [Somsiada](https://somsiad.net), bota dla serwerów Discord. Dotyczy również osób, które nie wywołują komend: bot może indeksować obrazy i statystyki wiadomości oraz obsługiwać zdarzenia członkostwa na serwerach, na których jest obecny.
 
-## Kto zalicza się do użytkowników Bota?
+## Jakie dane przetwarza Somsiad i po co?
 
-Jesteś użytkownikiem Bota jeśli należysz do jakiegokolwiek kanału na platformie Discord, do którego należy również Bot.
-Ze względu na funkcje Bota dotyczące statystyk aktywności, zaliczasz się do użytkowników, nawet jeśli nie skorzystałeś jeszcze osobiście z żadnej z jego komend.
+- **Image9000 (`było` / `bylo`)**: bot pobiera zwykłe załączniki obrazkowe z dostępnych mu kanałów i lokalnie oblicza hash percepcyjny oraz tekst OCR. Indeks zawiera te wyniki, identyfikatory autora, załącznika, wiadomości, kanału i serwera oraz czas publikacji. Pozwala znaleźć wcześniejsze wystąpienie obrazu lub obraz zawierający określone słowa. Oryginalny plik jest pobierany do obliczeń; indeks nie przechowuje jego kopii. OCR może zawierać dane osobowe widoczne na obrazie.
+- **Statystyki (`stat`)**: identyfikatory autora, wiadomości, kanału i serwera, czas wysłania oraz liczby słów i znaków służą raportom aktywności. Ten indeks statystyczny nie przechowuje treści wiadomości.
+- **Członkowie i moderacja**: bot korzysta z członkostwa i ról do funkcji serwerowych. Rejestruje zdarzenia takie jak dołączenie, odejście, ostrzeżenie, wyrzucenie i ban, wraz z identyfikatorami, czasem i szczegółami działania. Uprawnieni moderatorzy mogą przeglądać te rejestry.
+- **Spotify (`spotify`)**: bieżąca aktywność udostępniona przez użytkownika Discordowi pozwala pokazać utwór, artystę i album. Do wyszukania odnośnika w YouTube bot może przesłać Google nazwę utworu i wykonawcy. Nie tworzy historii odsłuchów.
+- **Urodziny**: data podana komendą `urodziny zapamiętaj` jest powiązana z ID użytkownika. Widoczność można ustawiać osobno na serwerach komendami `urodziny upublicznij` i `urodziny utajnij`; `urodziny zapomnij` usuwa datę.
+- **Czat AI (`hej`, na wybranych serwerach)**: odpowiedź jest generowana przez OpenAI. Bot przesyła treść i kontekst rozmowy, nazwy i identyfikatory uczestników, wybrane obrazy lub załączniki oraz wyniki użytych narzędzi, np. wyszukiwania wiadomości. AI może wykonywać dostępne komendy z uprawnieniami osoby wywołującej. Bot pomija wiadomości autorów wypisanych z przetwarzania danych i sprawdza dostęp osoby wywołującej do odczytywanych wiadomości. Odpowiedź może być widoczna dla innych osób na kanale. Operator nie używa danych z Discorda do trenowania modeli AI; użycie modelu do wygenerowania odpowiedzi jest odrębnym procesem. Żądania do OpenAI mają wyłączone przechowywanie odpowiedzi (`store=False`), co nie jest deklaracją zerowej retencji po stronie dostawcy.
+- **Działanie i diagnostyka**: zapisy wywołań komend zawierają m.in. ID użytkownika, serwera i kanału, nazwę komendy, czas i ewentualny błąd. Sentry i PostHog pomagają diagnozować awarie; raport może zawierać identyfikatory i kontekst błędu, a raport Sentry także treść wiadomości, odnośniki do załączników i aktywność użytkownika. Bot nie wysyła automatycznej kopii pełnych żądań i odpowiedzi AI do PostHog.
 
-## Jakie dane i dlaczego gromadzi Operator?
+## Gdzie trafiają dane i jak długo są przechowywane?
 
-2. W ramach komendy _stat_ dla każdej wysłanej przez Ciebie na czacie wiadomości przechowywane są:
+Bot korzysta z własnej infrastruktury i baz danych, Discorda oraz dostawców opisanych powyżej: OpenAI, Sentry, PostHog i Google/YouTube. Komendy wyszukujące informacje w innych serwisach przesyłają do danego serwisu parametry wyszukiwania potrzebne do wykonania komendy. Nie należy wpisywać do takich zapytań poufnych danych.
 
-    - twoje ID użytkownika Discorda
-    - ID wiadomości
-    - ID kanału
-    - ID serwera
-    - liczba słów w wiadomości
-    - liczba znaków w wiadomości
-    - data i czas wysłania
+Bazy danych i kopie zapasowe operatora są szyfrowane w spoczynku. Dane indeksów i funkcji serwerowych nie mają automatycznego terminu wygaśnięcia po 30 dniach; są przechowywane do usunięcia lub zakończenia ich wykorzystywania. Dane u usługodawców podlegają ich warunkom, zasadom retencji i ustawieniom usługi. Operator nie deklaruje, że wszystkie dane diagnostyczne, kopie zapasowe lub dane przetwarzane przez dostawców znikają w ciągu 30 dni. Informacje o usunięciu konkretnego rekordu można uzyskać przez kontakt opisany poniżej.
 
-    Powyższe dane pozwalają na generowanie raportów aktywności w obrębie serwera poprzez wywołanie komendy _stat_.
-    W tym procesie treść wiadomości nigdy nie zostaje zapisana poza Discordem, gdyż do analizy statystycznej potrzebne są tylko metadane wymienione wyżej.
+## Jak ograniczyć przetwarzanie lub zażądać usunięcia danych?
 
-1. W ramach komendy _było_ dla każdego wysłanego przez Ciebie na czacie obrazka przechowywane są:
+Komenda `przetwarzanie-danych wypisz` usuwa rekordy powiązane z Twoim ID użytkownika z głównej bazy danych, zachowując samo ID na liście wyłączeń. Lista ta jest potrzebna, aby nie rozpocząć ponownie indeksowania Twoich danych. Wyłączenie obejmuje indeksowanie obrazów i statystyk, bezpośrednie przekazywanie Twoich wiadomości i danych profilu do kontekstu AI oraz prezentowanie Twojej aktywności Spotify. Komenda `przetwarzanie-danych zapisz` przywraca te funkcje, ale nie odtwarza usuniętych rekordów.
 
-    - twoje ID użytkownika Discorda
-    - ID załącznika zawierającego obraz
-    - ID wiadomości
-    - ID kanału
-    - ID serwera
-    - hash percepcyjny obrazu
-    - tekst znajdujący się na obrazku
-    - data i czas wysłania
+Ta komenda nie usuwa automatycznie danych z wszystkich systemów: w szczególności istniejącej pamięci podręcznej statystyk w ClickHouse, danych diagnostycznych, kopii zapasowych, danych u usługodawców, wiadomości już opublikowanych na Discordzie ani cytatów lub informacji o Tobie zawartych w cudzych wiadomościach. Zdarzenia moderacyjne i bezpieczeństwa mogą nadal być rejestrowane. Wyłączenie nie usuwa Cię z pamięci członków serwera utrzymywanej przez bibliotekę Discorda.
 
-    Powyższe dane pozwalają na wizualne wyszukiwanie obrazów w obrębie serwera poprzez wywołanie komendy _było_.
-    Obliczenia dające w rezultacie hash percepcyjny obrazu są nieodwracalne, więc żaden obraz nie zostaje zapisany poza Discordem.
-
-1. Jeśli skorzystałeś z komendy _urodziny zapamiętaj_, przechowywane jest powiązanie Twojego ID użytkownika Discorda z datą urodzin.
-
-    Twoja data urodzin jest domyślnie publiczna – tj. dostępna na żądanie dla wszystkich użytkowników – tylko na serwerze na którym użyłeś komendy _urodziny zapamiętaj_. Wszędzie indziej jest ona prywatna – tj. nikt nie może jej zobaczyć. Możesz w dowolnym momencie zmienić widoczność swojej daty urodzin odrębnie dla każdego serwera przy użyciu komend _urodziny upublicznij_/_urodziny utajnij_.
-
-    Możesz także w dowolnym momencie całkowicie usunąć swoją datę urodzin z systemu Somsiada przy użyciu komendy _urodziny zapomnij_.
-
-## Jak przechowywane są powyższe dane?
-
-Dane przetwarzane przechowywane są w wewnętrznej bazie danych Bota. Operator nie udostępnia danych żadnej stronie trzeciej.
-
-## Jak mogę zażądać usunięcia swoich danych?
-
-Masz prawo do likwidacji wszystkich dotyczących Ciebie danych przechowywanych przez Operatora.
-
-Najprostszym rozwiązaniem jest użycie komendy _przetwarzanie-danych wypisz_, która usunie wszystkie związane z tobą dane z bazy danych Bota i zapobiegnie ich przetwarzaniu w przyszłości. Swoją decyzję odnośnie przetwarzania danych w przyszłości możesz w każdej chwili cofnąć przy użyciu komendy _przetwarzanie-danych zapisz_, lecz raz usuniętych danych nie da się w żaden sposób przywrócić.
-
-Poza tym możesz zgłosić takie życzenie za pośrednictwem [oficjalnego serwera discordowego Somsiad Labs](http://discord.gg/xRCpDs7). Życzenie zostanie zrealizowane w ciągu 7 dni, o czym zostaniesz poinformowany.
-
-## Co jeśli mam dalsze pytania?
-
-Odpowiedzi na wszelkie pytania związane z przetwarzaniem danych przez Bota uzyskasz za pośrednictwem [oficjalnego serwera discordowego Somsiad Labs](http://discord.gg/xRCpDs7).
+Aby uzyskać informacje o swoich danych, zgłosić ich usunięcie ze wszystkich właściwych systemów lub zadać pytanie, skontaktuj się z operatorem przez [oficjalny serwer Somsiad Labs](https://discord.gg/xRCpDs7). Operator odpowie na zgłoszenie w ciągu 7 dni i poinformuje o realizacji oraz ewentualnych ograniczeniach, w tym dotyczących kopii zapasowych i usługodawców.

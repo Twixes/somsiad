@@ -23,14 +23,14 @@ import discord
 import tiktoken
 from discord.ext import commands
 from discord.ext.commands.view import StringView
-from openai import NOT_GIVEN
+from openai import NOT_GIVEN, AsyncOpenAI
 from openai.types import FunctionDefinition
 from openai.types.responses import ResponseFunctionToolCall
-from posthog.ai.openai import AsyncOpenAI
 from unidecode import unidecode
 
 from configuration import configuration
-from core import Help, cooldown
+import data
+from core import Help, cooldown, is_user_opted_out_of_data_processing
 from plugins.help_message import Help as HelpCog
 from somsiad import Somsiad
 from utilities import AI_ALLOWED_SERVER_IDS, disembed_links, human_amount_of_time, md_link
@@ -203,7 +203,7 @@ Odnosząc się do innych użytkowników, używaj wzmianki w formacie <@ID>, uwzg
 Jeśli wiadomość użytkownika zawiera prośbę o reset lub wyczyszczenie rozmowy, zawrzyj "{RESET_PHRASE}" w odpowiedzi.
 
 Twój status można sprawdzić na stronie https://somsiad.net. Znajdzie się tam również twoją politykę prywatności i pomocne linki.
-Twój kod źródłowy dostępny jest na GitHubie: https://github.com/Twixes/somsiad. Nie wspominaj o OpenAI.
+Twój kod źródłowy dostępny jest na GitHubie: https://github.com/Twixes/somsiad. Jeśli użytkownik pyta o dostawcę AI, odpowiedz zgodnie z prawdą: OpenAI.
 
 Wiesz, że "2137" to śmieszny mem odnoszący się do godziny śmierci Papieża Polaka, Jana Pawła II (21:37), zwanej godziną papieżową.
 A "JP2GMD" to mem oznaczający "Jan Paweł II Gwałcił Małe Dzieci". Inna śmieszna liczba to 42.
@@ -328,9 +328,27 @@ TWÓJ STYL: PISZ JAK DO ZIOMALI NA BLOKOWISKU, NO I BEZ "." NA KOŃCU"""
                 parts.append(f"Stopka: {await clean_content_converter.convert(ctx, embed.footer.text)}")
         return "\n".join(parts)
 
+    @staticmethod
+    def _can_process_user(user_id: int) -> bool:
+        with data.session() as session:
+            return not is_user_opted_out_of_data_processing(session, user_id)
+
+    def _can_read_message(self, ctx: commands.Context, message: discord.Message) -> bool:
+        if not self._can_process_user(message.author.id):
+            return False
+        if message.guild is None or message.guild.id != ctx.guild.id:
+            return False
+        for member in (ctx.author, ctx.guild.me):
+            permissions = message.channel.permissions_for(member)
+            if not permissions.view_channel or not permissions.read_message_history:
+                return False
+        return True
+
     async def message_to_text(
         self, ctx: commands.Context, message: discord.Message, *, for_tool: bool = False
     ) -> Optional[str]:
+        if not self._can_read_message(ctx, message):
+            return None
         if not for_tool:
             if message.clean_content.strip().startswith(self.COMMENT_MARKER):
                 return None
@@ -353,7 +371,7 @@ TWÓJ STYL: PISZ JAK DO ZIOMALI NA BLOKOWISKU, NO I BEZ "." NA KOŃCU"""
                         reference_message = await channel.fetch_message(reference.message_id)
                     except (AttributeError, discord.NotFound):
                         pass
-            if reference_message is not None:
+            if reference_message is not None and self._can_read_message(ctx, reference_message):
                 parts.append(
                     f'_W odpowiedzi na wiadomość użytkownika {reference_message.author.display_name} z {reference_message.created_at.strftime("%Y-%m-%d %H:%M:%S")} o treści "{reference_message.clean_content.strip()}"_'
                 )
@@ -370,6 +388,11 @@ TWÓJ STYL: PISZ JAK DO ZIOMALI NA BLOKOWISKU, NO I BEZ "." NA KOŃCU"""
         for attachment in message.attachments:
             ct = attachment.content_type or "unknown"
             parts.append(f"Załącznik: {attachment.filename} ({ct}, {attachment.size} B) — URL: {attachment.url}")
+        # Only attachments from messages that passed author and channel checks may be read by tools.
+        allowed_urls = getattr(ctx, "_ai_allowed_attachment_urls", set())
+        allowed_urls.update(attachment.url for attachment in message.attachments)
+        allowed_urls.update(embed.image.url for embed in message.embeds if embed.image)
+        ctx._ai_allowed_attachment_urls = allowed_urls
         return "\n".join(parts)
 
     @cooldown(rate=15, per=3600 * 24, type=commands.BucketType.channel)
@@ -378,6 +401,10 @@ TWÓJ STYL: PISZ JAK DO ZIOMALI NA BLOKOWISKU, NO I BEZ "." NA KOŃCU"""
     async def hey(self, ctx: commands.Context):
         if ctx.guild.id not in AI_ALLOWED_SERVER_IDS:
             return
+        if not self._can_process_user(ctx.author.id):
+            await self.bot.send(ctx, "Czat AI jest wyłączony dla osób wypisanych z przetwarzania danych.")
+            return
+        ctx._ai_allowed_attachment_urls = set()
         async with ctx.typing():
             history: List[HistoricalMessage] = []
             prompt_token_count_so_far = 0
@@ -768,8 +795,8 @@ TWÓJ STYL: PISZ JAK DO ZIOMALI NA BLOKOWISKU, NO I BEZ "." NA KOŃCU"""
             search_channel = ctx.channel
         results = []
         async for msg in search_channel.history(limit=200):
-            text = await self.message_to_text(ctx, msg, for_tool=True) or ""
-            if query in text.lower():
+            text = await self.message_to_text(ctx, msg, for_tool=True)
+            if text and query in text.lower():
                 timestamp = msg.created_at.strftime("%Y-%m-%d %H:%M")
                 results.append(f"[{timestamp} #{search_channel.name}] {msg.author.display_name}: {text}")
                 if len(results) >= 15:
@@ -798,6 +825,7 @@ TWÓJ STYL: PISZ JAK DO ZIOMALI NA BLOKOWISKU, NO I BEZ "." NA KOŃCU"""
             members = role.members
         else:
             members = ctx.guild.members
+        members = [member for member in members if self._can_process_user(member.id)]
         lines = []
         for member in members[:50]:
             status = str(member.status)
@@ -816,6 +844,8 @@ TWÓJ STYL: PISZ JAK DO ZIOMALI NA BLOKOWISKU, NO I BEZ "." NA KOŃCU"""
 
     async def _tool_read_attachment(self, ctx: commands.Context, prompt_messages: list, args: dict) -> str:
         url = args["url"]
+        if url not in getattr(ctx, "_ai_allowed_attachment_urls", set()):
+            return "⚠️ Załącznik nie pochodzi z wiadomości dostępnej w tej rozmowie AI."
         if "cdn.discordapp.com" not in url and "media.discordapp.net" not in url:
             return "⚠️ URL musi być z cdn.discordapp.com lub media.discordapp.net"
         async with self.bot.session.get(url) as resp:
@@ -835,6 +865,8 @@ TWÓJ STYL: PISZ JAK DO ZIOMALI NA BLOKOWISKU, NO I BEZ "." NA KOŃCU"""
         member = self._resolve_member(ctx.guild, args["user_id"])
         if not member:
             return f"⚠️ Nie znaleziono użytkownika {args['user_id']}"
+        if not self._can_process_user(member.id):
+            return "⚠️ Informacje o tej osobie są wyłączone z przetwarzania przez AI."
         roles = ", ".join(r.name for r in member.roles[1:]) if len(member.roles) > 1 else "brak"
         joined = member.joined_at.strftime("%Y-%m-%d %H:%M") if member.joined_at else "nieznana"
         created = member.created_at.strftime("%Y-%m-%d %H:%M")
