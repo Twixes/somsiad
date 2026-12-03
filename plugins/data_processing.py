@@ -11,9 +11,8 @@
 # You should have received a copy of the GNU General Public License along with Somsiad.
 # If not, see <https://www.gnu.org/licenses/>.
 
-from core import Help, cooldown
+from core import DataProcessingOptOut, Help, cooldown, is_user_opted_out_of_data_processing
 from somsiad import Somsiad, SomsiadMixin
-from core import DataProcessingOptOut, is_user_opted_out_of_data_processing
 from discord.ext import commands
 import data
 from psycopg2.errors import UniqueViolation

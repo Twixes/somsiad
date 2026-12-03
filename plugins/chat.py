@@ -28,8 +28,8 @@ from openai.types import FunctionDefinition
 from openai.types.responses import ResponseFunctionToolCall
 from unidecode import unidecode
 
-from configuration import configuration
 import data
+from configuration import configuration
 from core import Help, cooldown, is_user_opted_out_of_data_processing
 from plugins.help_message import Help as HelpCog
 from somsiad import Somsiad
@@ -334,15 +334,13 @@ TWÓJ STYL: PISZ JAK DO ZIOMALI NA BLOKOWISKU, NO I BEZ "." NA KOŃCU"""
             return not is_user_opted_out_of_data_processing(session, user_id)
 
     def _can_read_message(self, ctx: commands.Context, message: discord.Message) -> bool:
-        if not self._can_process_user(message.author.id):
-            return False
         if message.guild is None or message.guild.id != ctx.guild.id:
             return False
         for member in (ctx.author, ctx.guild.me):
             permissions = message.channel.permissions_for(member)
             if not permissions.view_channel or not permissions.read_message_history:
                 return False
-        return True
+        return self._can_process_user(message.author.id)
 
     async def message_to_text(
         self, ctx: commands.Context, message: discord.Message, *, for_tool: bool = False
@@ -385,12 +383,12 @@ TWÓJ STYL: PISZ JAK DO ZIOMALI NA BLOKOWISKU, NO I BEZ "." NA KOŃCU"""
                         break
         if message.embeds:
             parts.append(await self.embeds_to_text(ctx, message.embeds))
+        # Register only attachments from messages that passed author and channel checks.
+        allowed_urls = getattr(ctx, "_ai_allowed_attachment_urls", set())
         for attachment in message.attachments:
             ct = attachment.content_type or "unknown"
             parts.append(f"Załącznik: {attachment.filename} ({ct}, {attachment.size} B) — URL: {attachment.url}")
-        # Only attachments from messages that passed author and channel checks may be read by tools.
-        allowed_urls = getattr(ctx, "_ai_allowed_attachment_urls", set())
-        allowed_urls.update(attachment.url for attachment in message.attachments)
+            allowed_urls.add(attachment.url)
         allowed_urls.update(embed.image.url for embed in message.embeds if embed.image)
         ctx._ai_allowed_attachment_urls = allowed_urls
         return "\n".join(parts)

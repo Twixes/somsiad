@@ -39,10 +39,10 @@ class PrivacyTests(unittest.IsolatedAsyncioTestCase):
         self.engine = create_engine('sqlite://')
         for model in (data.Server, DataProcessingOptOut, BornPerson, BirthdayPublicnessLink):
             model.__table__.create(self.engine)
-        self.session_patch = patch.object(data, 'Session', sessionmaker(bind=self.engine))
-        self.session_patch.start()
-        self.registry_patch = patch.object(data, 'USER_RELATED_MODELS', [DataProcessingOptOut, BornPerson])
-        self.registry_patch.start()
+        self.addCleanup(self.engine.dispose)
+        self.enterContext(patch.object(data, 'Session', sessionmaker(bind=self.engine)))
+        self.enterContext(patch.object(data, 'USER_RELATED_MODELS', [DataProcessingOptOut, BornPerson]))
+        self.addCleanup(is_user_opted_out_of_data_processing.cache_clear)
         is_user_opted_out_of_data_processing.cache_clear()
         self.bot = Mock(send=AsyncMock(), get_prefix=AsyncMock(return_value=['!']))
         self.chat = Chat(self.bot)
@@ -50,12 +50,6 @@ class PrivacyTests(unittest.IsolatedAsyncioTestCase):
         self.guild = NS(id=10, me=NS(id=99))
         self.channel = NS(name='test', permissions_for=lambda _: NS(view_channel=True, read_message_history=True))
         self.ctx = NS(author=self.author, guild=self.guild, channel=self.channel)
-
-    def tearDown(self):
-        self.registry_patch.stop()
-        self.session_patch.stop()
-        is_user_opted_out_of_data_processing.cache_clear()
-        self.engine.dispose()
 
     def exclude(self, user_id):
         with data.session(commit=True) as session:
