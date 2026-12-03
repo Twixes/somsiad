@@ -11,9 +11,8 @@
 # You should have received a copy of the GNU General Public License along with Somsiad.
 # If not, see <https://www.gnu.org/licenses/>.
 
-from core import Help, cooldown
+from core import DataProcessingOptOut, Help, cooldown, is_user_opted_out_of_data_processing
 from somsiad import Somsiad, SomsiadMixin
-from core import DataProcessingOptOut
 from discord.ext import commands
 import data
 from psycopg2.errors import UniqueViolation
@@ -31,7 +30,7 @@ class DataProcessing(commands.Cog, SomsiadMixin):
         Help.Command(
             ('wypisz'),
             [],
-            'Wypisuje Cię z przetwarzania Twoich danych przez Somsiada i usuwa istniejące dane z systemu. Niektóre funkcje Somsiada mogą na skutek tego przestać dla Ciebie działać.',
+            'Wyłącza indeksowanie Twoich danych, kontekst AI i Spotify oraz usuwa Twoje rekordy z głównej bazy. Usunięcie danych z pozostałych systemów wymaga kontaktu z operatorem. Szczegóły: somsiad.net/polityka-prywatnosci.',
         ),
         Help.Command(
             ('przywróć'),
@@ -58,6 +57,8 @@ class DataProcessing(commands.Cog, SomsiadMixin):
                 session.add(invocation)
                 session.query(BirthdayPublicnessLink).filter_by(born_person_user_id=ctx.author.id).delete()
                 for model in data.USER_RELATED_MODELS:
+                    if model is DataProcessingOptOut:
+                        continue  # Keep the preference that prevents subsequent processing.
                     session.query(model).filter_by(user_id=ctx.author.id).delete()
         except IntegrityError as e:
             if isinstance(e.orig, UniqueViolation):
@@ -68,8 +69,10 @@ class DataProcessing(commands.Cog, SomsiadMixin):
             embed = self.bot.generate_embed(
                 '👤',
                 'Wypisano Cię z przetwarzania Twoich danych przez Somsiada',
-                'Usunięto także wszystkie istniejące dane związane z Tobą.',
+                'Usunięto Twoje rekordy z głównej bazy danych. W sprawie usunięcia danych diagnostycznych, '
+                'kopii zapasowych lub danych u usługodawców skontaktuj się z operatorem na serwerze Somsiad Labs.',
             )
+        is_user_opted_out_of_data_processing.cache_clear()
         await self.bot.send(ctx, embed=embed)
 
     @cooldown()
@@ -77,6 +80,7 @@ class DataProcessing(commands.Cog, SomsiadMixin):
     async def data_processing_opt_in(self, ctx):
         with data.session(commit=True) as session:
             deleted_count = session.query(DataProcessingOptOut).filter_by(user_id=ctx.author.id).delete()
+        is_user_opted_out_of_data_processing.cache_clear()
         await self.bot.send(
             ctx,
             embed=self.bot.generate_embed(

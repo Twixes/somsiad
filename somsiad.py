@@ -518,6 +518,13 @@ class Somsiad(commands.AutoShardedBot):
         )
 
     def register_error(self, event_method: str, error: Exception, ctx: Optional[commands.Context] = None):
+        if ctx is not None:
+            from core import is_user_opted_out_of_data_processing
+
+            with data.session() as session:
+                if is_user_opted_out_of_data_processing(session, ctx.author.id):
+                    logger.error('Error in %s for an opted-out user: %s', event_method, type(error).__name__)
+                    return
         if configuration['sentry_dsn'] is None:
             traceback.print_exception(type(error), error, error.__traceback__, file=sys.stderr)
         else:

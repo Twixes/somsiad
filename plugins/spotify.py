@@ -18,7 +18,8 @@ from sentry_sdk import capture_exception
 import discord
 from discord.ext import commands
 
-from core import cooldown
+import data
+from core import cooldown, is_user_opted_out_of_data_processing
 from utilities import human_amount_of_time
 
 
@@ -34,6 +35,11 @@ class Spotify(commands.Cog, SomsiadMixin):
     @commands.guild_only()
     async def spotify(self, ctx, member: discord.Member = None):
         member = member or ctx.author
+        with data.session() as session:
+            opted_out = is_user_opted_out_of_data_processing(session, member.id)
+        if opted_out:
+            await self.bot.send(ctx, embed=self.bot.generate_embed('👤', 'Ta osoba wyłączyła przetwarzanie danych'))
+            return
         spotify_activity = cast(
             discord.Spotify,
             discord.utils.find(lambda activity: isinstance(activity, discord.Spotify), member.activities),
